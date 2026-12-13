@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#050605" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>CRACK IT — Local Zero-Knowledge Vault</title>
+  <meta name="description" content="A local zero-knowledge password vault. AES-256-GCM, PBKDF2-SHA256, IndexedDB. No server. No recovery." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23050605'/%3E%3Crect x='4' y='3' width='8' height='10' fill='none' stroke='%2300ff66' stroke-width='1.5'/%3E%3Ccircle cx='8' cy='7' r='1.4' fill='%23ff1e38'/%3E%3C/svg%3E" />
+  <link rel="preload" href="fonts/press-start-2p-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body class="crt">
+  <a class="skip" href="#gate-screen">Skip to content</a>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">▚</span>
+      <div class="brand-text">
+        <p class="brand-name">CRACK_IT</p>
+        <p class="brand-sub">LOCAL ZERO-KNOWLEDGE VAULT</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span id="status-pill" class="pill locked">LOCKED</span>
+      <span id="idle-timer" class="idle-timer">AUTO-LOCK --:--</span>
+      <button id="btn-sound" class="btn tiny" type="button" aria-pressed="true">SFX ON</button>
+      <button id="btn-crt" class="btn tiny" type="button" aria-pressed="true">SCAN ON</button>
+      <button id="btn-security" class="btn tiny" type="button">SECURITY</button>
+      <button id="btn-lock" class="btn tiny danger" type="button" hidden>LOCK</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ==================== GATE ==================== -->
+    <section id="gate-screen" class="screen" aria-label="Vault gate">
+      <div class="gate-grid">
+        <div class="panel hero">
+          <p class="eyebrow">// NODE 0x00 · AIR-GAPPED BY DESIGN</p>
+          <h1 class="logo">CRACK<span class="blink">_</span>IT</h1>
+          <p class="tagline">LOCAL ZERO-KNOWLEDGE VAULT</p>
+          <p class="lede">
+            Your secrets are encrypted in this browser with AES-256-GCM.
+            Only your passphrase opens them. There is no server to send them to.
+          </p>
+
+          <div class="radar-wrap">
+            <canvas id="radar" class="radar" width="260" height="260" aria-hidden="true"></canvas>
+            <p class="radar-caption">RADAR // DECORATIVE · NO NETWORK TRAFFIC IS READ</p>
+          </div>
+
+          <ul class="specs">
+            <li><span>KDF</span><b>PBKDF2-SHA256 · 600,000</b></li>
+            <li><span>CIPHER</span><b>AES-256-GCM · 96-bit IV</b></li>
+            <li><span>STORAGE</span><b>IndexedDB · encrypted only</b></li>
+            <li><span>RECOVERY</span><b>NONE — passphrase only</b></li>
+          </ul>
+        </div>
+
+        <div class="panel gate-card">
+          <!-- SETUP -->
+          <div id="setup-panel">
+            <div class="panel-head">
+              <h2>NO VAULT FOUND</h2>
+              <span class="tag">FIRST RUN</span>
+            </div>
+            <p class="hint">
+              Make a vault now. Pick a passphrase you can remember:
+              it is the only key. Nobody can reset it for you.
+            </p>
+
+            <form id="setup-form" autocomplete="off" novalidate>
+              <label class="field">
+                <span>PASSPHRASE</span>
+                <input id="setup-pass" type="password" spellcheck="false" autocomplete="new-password"
+                       placeholder="12+ characters" aria-describedby="setup-problems" />
+              </label>
+
+              <div class="strength" id="setup-strength-bar" aria-hidden="true">
+                <i></i><i></i><i></i><i></i>
+              </div>
+              <div class="strength-row">
+                <span id="setup-strength-label">EMPTY</span>
+                <span class="mono-dim">MIN 12 CHARS</span>
+              </div>
+              <p id="setup-problems" class="hint small" aria-live="polite"></p>
+
+              <div class="gen-row">
+                <button id="setup-generate" class="btn" type="button">GENERATE RANDOM</button>
+                <button id="setup-copy-gen" class="btn" type="button" hidden>COPY</button>
+              </div>
+              <p id="setup-generated" class="generated" hidden></p>
+
+              <label class="field">
+                <span>CONFIRM PASSPHRASE</span>
+                <input id="setup-confirm" type="password" autocomplete="new-password" />
+              </label>
+
+              <label class="check">
+                <input id="setup-ack" type="checkbox" />
+                <span>I understand: lost passphrase = lost data.</span>
+              </label>
+
+              <p id="setup-msg" class="msg" role="alert"></p>
+              <button id="setup-submit" class="btn primary wide" type="submit">INITIALIZE VAULT</button>
+            </form>
+
+            <p class="fine">Record written: salt, IV, ciphertext. Never the passphrase.</p>
+          </div>
+
+          <!-- UNLOCK -->
+          <div id="unlock-panel" hidden>
+            <div class="panel-head">
+              <h2>VAULT LOCKED</h2>
+              <span class="tag danger">SEALED</span>
+            </div>
+            <p id="unlock-hint" class="hint">Enter your passphrase to derive the key.</p>
+            <p id="unlock-meta" class="mono-dim small"></p>
+
+            <form id="unlock-form" autocomplete="off" novalidate>
+              <label class="field">
+                <span>PASSPHRASE</span>
+                <input id="unlock-pass" type="password" spellcheck="false" autocomplete="current-password"
+                       aria-describedby="unlock-msg" />
+              </label>
+              <p id="lockout-msg" class="lockout" hidden></p>
+              <p id="unlock-msg" class="msg" role="alert"></p>
+              <button id="unlock-submit" class="btn primary wide" type="submit">UNLOCK</button>
+            </form>
+
+            <div class="divider"><span>OR</span></div>
+            <button id="gate-import" class="btn wide" type="button">IMPORT .CRACKIT BACKUP</button>
+            <button id="gate-security" class="btn wide ghost" type="button">READ THE SECURITY MODEL</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VAULT ==================== -->
+    <section id="vault-screen" class="screen" aria-label="Vault" hidden>
+      <div class="vault-banner">
+        <div>
+          <p class="eyebrow">// SESSION ACTIVE</p>
+          <h1 class="screen-title">YOUR VAULT</h1>
+        </div>
+        <p class="banner-note">
+          Everything below is encrypted as one record.
+          The vault locks after 5 minutes idle or when this tab is hidden.
+        </p>
+      </div>
+
+      <div class="kpis">
+        <div class="kpi"><span>SECRETS</span><b id="kpi-secrets">00</b><i>encrypted</i></div>
+        <div class="kpi"><span>AUDIT EVENTS</span><b id="kpi-events">00</b><i>encrypted</i></div>
+        <div class="kpi"><span>FAILED TRIES</span><b id="kpi-fails">00</b><i>persisted</i></div>
+        <div class="kpi"><span>LAST SAVE</span><b id="kpi-saved">--:--</b><i>new IV each save</i></div>
+      </div>
+
+      <div class="vault-grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>SECRETS</h2>
+            <span class="tag" id="secret-count">0 ITEMS</span>
+          </div>
+
+          <form id="add-form" class="add-form" autocomplete="off" novalidate>
+            <label class="field">
+              <span>LABEL</span>
+              <input id="add-label" type="text" maxlength="60" placeholder="bank / email / ssh" />
+            </label>
+            <label class="field">
+              <span>SECRET VALUE</span>
+              <input id="add-secret" type="password" maxlength="2000" autocomplete="off" placeholder="value" />
+            </label>
+            <button class="btn primary" type="submit">ENCRYPT + STORE</button>
+          </form>
+          <p id="add-msg" class="msg" role="alert"></p>
+
+          <ul id="secret-list" class="secret-list"></ul>
+          <p id="empty-secrets" class="empty">NO SECRETS YET. ADD ONE ABOVE.</p>
+        </div>
+
+        <aside class="side">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>SHIELD</h2>
+              <span class="tag" id="shield-state">OFF</span>
+            </div>
+            <p class="hint">ON keeps every value masked. Showing or copying asks first.</p>
+            <button id="btn-shield" class="btn wide" type="button" aria-pressed="false">ENABLE SHIELD</button>
+            <div class="radar-mini">
+              <canvas id="radar-mini" width="200" height="130" aria-hidden="true"></canvas>
+            </div>
+            <p class="fine">DECORATIVE DISPLAY · NO TRAFFIC MONITORING</p>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head"><h2>VAULT OPS</h2></div>
+            <div class="ops">
+              <button id="btn-export" class="btn" type="button">EXPORT .CRACKIT</button>
+              <button id="btn-import" class="btn" type="button">IMPORT</button>
+              <button id="btn-forge" class="btn" type="button">FORGE / RE-KEY</button>
+              <button id="btn-wipe" class="btn danger" type="button">WIPE VAULT</button>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>AUDIT LOG</h2>
+              <span class="tag">ENCRYPTED</span>
+            </div>
+            <ul id="audit-list" class="audit-list"></ul>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel stored-panel">
+        <div class="panel-head">
+          <h2>WHAT IS ACTUALLY STORED</h2>
+          <span class="tag">INDEXEDDB</span>
+        </div>
+        <dl class="stored" id="stored-fields"></dl>
+        <p class="hint">No passphrase, no key, no plaintext is written to disk.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <span>CRACK_IT v1.0 · LOCAL ONLY</span>
+    <button id="foot-security" class="linklike" type="button">SECURITY MODEL</button>
+    <span>MIT LICENSE · NO WARRANTY</span>
+  </footer>
+
+  <!-- ==================== SECURITY MODEL ==================== -->
+  <div id="security-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="security-title" hidden>
+    <div class="panel modal-card wide-card">
+      <div class="panel-head sticky-head">
+        <h2 id="security-title">SECURITY MODEL</h2>
+        <button id="security-close" class="btn tiny" type="button">CLOSE</button>
+      </div>
+      <div class="prose">
+        <p class="callout">Short version: your data stays in this tab, and your passphrase is the only key.</p>
+
+        <h3>1. Where your data goes</h3>
+        <p>Nowhere. The page has no server and makes no network requests after it loads.
+          The fonts are local files in this repo. Your secrets, labels and audit log are
+          encrypted in this browser and saved in IndexedDB on this device only.</p>
+
+        <h3>2. What is encrypted</h3>
+        <p>The whole vault is one AES-256-GCM ciphertext: secrets, labels, audit log and
+          settings. It is sealed with a key derived from your passphrase by
+          PBKDF2-HMAC-SHA256 with 600,000 rounds and a random 16-byte salt.
+          Every save uses a new random 12-byte IV. The key is not extractable and is
+          dropped from memory on lock.</p>
+        <p>Visible metadata: vault version, KDF settings, salt, IV, ciphertext length.
+          That metadata is needed to derive the key and decrypt. It is not secret.</p>
+
+        <h3>3. Wrong passphrase</h3>
+        <p>The GCM tag check fails. You get one message for a wrong passphrase and for
+          damaged data. There is no hint and no partial unlock.</p>
+
+        <h3>4. What you must not lose</h3>
+        <p>There is no recovery, no reset link and no support key. If you forget the
+          passphrase, the data is gone. Export an encrypted backup and keep it somewhere
+          safe. The backup still needs the passphrase.</p>
+
+        <h3>5. The honest limit of browser crypto</h3>
+        <p>This code runs in your browser. If someone changes the code, adds a malicious
+          script, or a hostile extension runs in the same page, it can read your passphrase
+          while the vault is unlocked. Use the official URL, or host your own copy from
+          source you checked. Do not unlock a vault on a page you do not trust.</p>
+
+        <h3>6. Guessing and lockout</h3>
+        <p>This page adds a delay after 5 wrong tries in this browser: 30 s, 60 s, 120 s,
+          up to 10 minutes. The delay is stored in IndexedDB, so a refresh does not clear it.
+          It slows a person at this keyboard. It does not stop an attacker who copies the
+          encrypted record and guesses offline. A strong passphrase is your real defence;
+          600,000 PBKDF2 rounds only make each guess slower.</p>
+
+        <h3>7. Clipboard and screen</h3>
+        <p>Copying a secret writes it to the system clipboard. Other apps can read the
+          clipboard. This page overwrites it after 30 seconds, but the clipboard is never
+          fully private. A secret shown on screen can be seen or captured.</p>
+
+        <h3>8. Storage can disappear</h3>
+        <p>IndexedDB can be cleared by you, by the browser, by private mode, or by storage
+          pressure. Keep the encrypted backup file.</p>
+
+        <h3>9. What this is not</h3>
+        <p>This is a small, readable demonstration vault. It has not had an external
+          security audit. Use it to learn and to store low-risk secrets. For high-value
+          accounts, use an audited password manager.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FORGE ==================== -->
+  <div id="forge-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="forge-title" hidden>
+    <div class="panel modal-card">
+      <div class="panel-head">
+        <h2 id="forge-title">FORGE CUSTOM VAULT</h2>
+        <button id="forge-close" class="btn tiny" type="button">CLOSE</button>
+      </div>
+      <p class="hint">
+        This makes a new random salt and a new key, then re-encrypts the current data.
+        Your old passphrase will stop working. Export a backup first.
+      </p>
+      <form id="forge-form" autocomplete="off" novalidate>
+        <label class="field">
+          <span>NEW PASSPHRASE</span>
+          <input id="forge-pass" type="password" autocomplete="new-password" placeholder="12+ characters" />
+        </label>
+        <div class="strength" id="forge-strength-bar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <div class="strength-row">
+          <span id="forge-strength-label">EMPTY</span>
+          <span class="mono-dim">MIN 12 CHARS</span>
+        </div>
+        <p id="forge-problems" class="hint small" aria-live="polite"></p>
+        <div class="gen-row">
+          <button id="forge-generate" class="btn" type="button">GENERATE RANDOM</button>
+          <button id="forge-copy-gen" class="btn" type="button" hidden>COPY</button>
+        </div>
+        <p id="forge-generated" class="generated" hidden></p>
+        <label class="field">
+          <span>CONFIRM NEW PASSPHRASE</span>
+          <input id="forge-confirm" type="password" autocomplete="new-password" />
+        </label>
+        <p id="forge-msg" class="msg" role="alert"></p>
+        <button id="forge-submit" class="btn primary wide" type="submit">RE-KEY VAULT</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== IMPORT ==================== -->
+  <div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
+    <div class="panel modal-card">
+      <div class="panel-head">
+        <h2 id="import-title">IMPORT ENCRYPTED BACKUP</h2>
+        <button id="import-close" class="btn tiny" type="button">CLOSE</button>
+      </div>
+      <p class="hint">The file is already encrypted. Its passphrase will replace the current vault.</p>
+      <form id="import-form" novalidate>
+        <label class="field">
+          <span>.CRACKIT FILE</span>
+          <input id="import-file" type="file" accept=".crackit,application/json" />
+        </label>
+        <p id="import-preview" class="mono-dim small">No file selected.</p>
+        <label class="field">
+          <span>PASSPHRASE FOR THIS FILE</span>
+          <input id="import-pass" type="password" autocomplete="off" />
+        </label>
+        <p id="import-msg" class="msg" role="alert"></p>
+        <button id="import-submit" class="btn primary wide" type="submit" disabled>VERIFY + IMPORT</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== WIPE ==================== -->
+  <div id="wipe-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="wipe-title" hidden>
+    <div class="panel modal-card">
+      <div class="panel-head">
+        <h2 id="wipe-title">WIPE VAULT</h2>
+        <button id="wipe-cancel" class="btn tiny" type="button">CANCEL</button>
+      </div>
+      <p class="hint danger-text">
+        This deletes the encrypted record and the failed-try counter from this browser.
+        It cannot be undone. Without a backup, the data is gone.
+      </p>
+      <label class="field">
+        <span>TYPE "DELETE MY VAULT" TO CONFIRM</span>
+        <input id="wipe-input" type="text" autocomplete="off" spellcheck="false" placeholder="DELETE MY VAULT" />
+      </label>
+      <p id="wipe-msg" class="msg" role="alert"></p>
+      <button id="wipe-confirm" class="btn danger wide" type="button" disabled>DELETE EVERYTHING</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <noscript>
+    <div class="noscript">JavaScript is off. This vault cannot run.</div>
+  </noscript>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
