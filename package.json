@@ -1,0 +1,12 @@
+{
+  "name": "crack-it-vault",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local zero-knowledge password vault in the browser.",
+  "license": "MIT",
+  "scripts": {
+    "start": "python3 -m http.server 3004",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
