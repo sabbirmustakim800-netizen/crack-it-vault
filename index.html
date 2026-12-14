@@ -6,10 +6,16 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#050605" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>CRACK IT — Local Zero-Knowledge Vault</title>
   <meta name="description" content="A local zero-knowledge archive. Argon2id, AES-256-GCM, a key file, Shamir key shares and a hardware security key. No server. No recovery." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23050605'/%3E%3Crect x='4' y='3' width='8' height='10' fill='none' stroke='%2300ff66' stroke-width='1.5'/%3E%3Ccircle cx='8' cy='7' r='1.4' fill='%23ff1e38'/%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="CRACK IT" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
   <link rel="preload" href="fonts/crack-pixel-2p-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/style.css" />
@@ -32,6 +38,7 @@
       <span id="idle-timer" class="idle-timer">AUTO-LOCK --:--</span>
       <button id="btn-sound" class="btn tiny" type="button" aria-pressed="true">SFX ON</button>
       <button id="btn-crt" class="btn tiny" type="button" aria-pressed="true">SCAN ON</button>
+      <button id="btn-install" class="btn tiny" type="button" hidden>INSTALL APP</button>
       <button id="btn-security" class="btn tiny" type="button">SECURITY</button>
       <button id="btn-lock" class="btn tiny danger" type="button" hidden>LOCK</button>
     </div>
@@ -80,8 +87,12 @@
               <span class="tag">FIRST RUN</span>
             </div>
             <p class="hint">
-              Make a vault now. You need a passphrase and a .key file.
-              Both are required at every unlock.
+              Set the password for this device. Only this password opens the vault.
+              This app cannot read it. The developer cannot read it. There is no reset.
+            </p>
+            <p class="hint small">
+              On another computer this password opens nothing. There you open a file
+              that is already encrypted (.crackit or .ckt).
             </p>
 
             <form id="setup-form" autocomplete="off" novalidate>
@@ -113,13 +124,14 @@
 
               <div class="box">
                 <div class="box-head">
-                  <h3>STEP 2 · KEY FILE</h3>
+                  <h3>STEP 2 · ACCESS TOKEN (.KEY)</h3>
                   <span class="tag danger">REQUIRED</span>
                 </div>
-                <p id="setup-keyfile-status" class="mono-dim small">NO .KEY FILE YET — MAKE ONE.</p>
+                <p id="setup-keyfile-status" class="mono-dim small">NO .KEY TOKEN YET — MAKE ONE.</p>
                 <p class="hint small">
-                  A 32-byte random file. Keep it on a USB stick, apart from the backup.
-                  Without it even the right passphrase opens nothing.
+                  A 32-byte random token. Keep it on a USB stick, apart from the backup.
+                  The token alone opens nothing, and the password alone opens nothing.
+                  Someone who has one half still cannot read your vault.
                 </p>
                 <div class="gen-row">
                   <button id="setup-keyfile-make" class="btn" type="button">MAKE .KEY FILE</button>
@@ -311,6 +323,7 @@
             <div class="panel-head"><h2>VAULT OPS</h2></div>
             <div class="ops">
               <button id="btn-export" class="btn" type="button">EXPORT .CRACKIT</button>
+              <button id="btn-export-ckt" class="btn" type="button">EXPORT .CKT</button>
               <button id="btn-import" class="btn" type="button">IMPORT</button>
               <button id="btn-forge" class="btn" type="button">FORGE / RE-KEY</button>
               <button id="btn-share-manage" class="btn" type="button">KEY SHARES</button>
@@ -341,7 +354,7 @@
   </main>
 
   <footer class="foot">
-    <span>CRACK_IT v2.0 · LOCAL ONLY</span>
+    <span>CRACK_IT v2.1 · INSTALLS ON ANY OS · LOCAL ONLY</span>
     <button id="foot-security" class="linklike" type="button">SECURITY MODEL</button>
     <span>MIT LICENSE · NO WARRANTY</span>
   </footer>
@@ -486,8 +499,8 @@
       </p>
       <form id="import-form" novalidate>
         <label class="field">
-          <span>.CRACKIT FILE</span>
-          <input id="import-file" type="file" accept=".crackit,application/octet-stream" />
+          <span>.CRACKIT OR .CKT FILE</span>
+          <input id="import-file" type="file" accept=".crackit,.ckt,application/octet-stream" />
         </label>
         <p id="import-preview" class="mono-dim small">No file selected.</p>
         <label class="field">
@@ -580,6 +593,35 @@
       </label>
       <p id="wipe-msg" class="msg" role="alert"></p>
       <button id="wipe-confirm" class="btn danger wide" type="button" disabled>DELETE EVERYTHING</button>
+    </div>
+  </div>
+
+  <!-- ==================== INSTALL ==================== -->
+  <div id="install-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="install-title" hidden>
+    <div class="panel modal-card">
+      <div class="panel-head">
+        <h2 id="install-title">INSTALL THE APP</h2>
+        <button id="install-close" class="btn tiny" type="button" data-close="install-modal">CLOSE</button>
+      </div>
+      <p class="hint">
+        Install puts CRACK IT on this machine as its own app window. It runs offline
+        and still sends nothing out. Your vault stays in this machine's own storage.
+      </p>
+      <ul class="install-steps">
+        <li><b>WINDOWS · LINUX</b> Open this page in Chrome or Edge. Use the install
+          icon in the address bar, or the browser menu, then <b>Install CRACK IT</b>.</li>
+        <li><b>ANDROID</b> Open this page in Chrome. Tap the menu, then
+          <b>Add to Home screen</b> or <b>Install app</b>.</li>
+        <li><b>iPHONE · iPAD</b> Open this page in Safari. Tap Share, then
+          <b>Add to Home Screen</b>.</li>
+      </ul>
+      <p id="install-ios-hint" class="hint small" hidden>
+        Safari on iOS has no install button. The Share menu is the only way.
+      </p>
+      <p class="fine">
+        A local .crackit or .ckt file still opens on any other machine, as long as you
+        have its password and its .key token.
+      </p>
     </div>
   </div>
 

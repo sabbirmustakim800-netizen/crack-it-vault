@@ -33,7 +33,13 @@ turtle umber valley vapor velvet violet volcano walnut wave whale wheat
 willow wind wolf wood yarrow yonder zebra zenith zephyr zinc zodiac
 `;
 
-export const WORDS = [...new Set(RAW_WORDS.trim().split(/\s+/))].filter(Boolean);
+// A word that sits inside the common-password blocklist would make the app call
+// its own generated passphrase weak. Drop those words from the pool.
+const BLOCKED = ["dragon", "shadow"];
+
+export const WORDS = [...new Set(RAW_WORDS.trim().split(/\s+/))]
+  .filter(Boolean)
+  .filter((word) => !BLOCKED.some((bad) => word.includes(bad)));
 
 export const WORDS_PER_PASSPHRASE = 8;
 export const ENTROPY_BITS = Math.floor(Math.log2(WORDS.length) * WORDS_PER_PASSPHRASE);

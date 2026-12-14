@@ -1158,11 +1158,12 @@ async function onShield() {
   toast(state.payload.settings.shield ? "Shield on: values stay masked." : "Shield off.");
 }
 
-async function exportBackup() {
+async function exportBackup(ext = "crackit") {
   if (!state.record || !state.payload || !guard()) return;
+  const suffix = ext === "ckt" ? "ckt" : "crackit";
   try {
     const bytes = await packVaultFile({ record: state.record, signing: state.payload.signing });
-    downloadBytes(bytes, `crack-it-vault-${dateStamp()}.crackit`, "application/octet-stream");
+    downloadBytes(bytes, `crack-it-vault-${dateStamp()}.${suffix}`, "application/octet-stream");
     await commit("BACKUP EXPORTED · SIGNED");
     toast("Signed encrypted backup downloaded.");
     beep("ok");
@@ -1257,7 +1258,7 @@ async function onImport(event) {
   event.preventDefault();
   if (state.busy || !guard()) return;
   if (!state.pendingImport && !state.pendingImportLegacy) {
-    setMsg("import-msg", "Choose a .crackit file first.");
+    setMsg("import-msg", "Choose a .crackit or .ckt file first.");
     return;
   }
   const pass = $("import-pass").value;
@@ -1727,7 +1728,8 @@ function bindEvents() {
 
   $("btn-lock").addEventListener("click", () => lock("manual lock"));
   $("btn-shield").addEventListener("click", onShield);
-  $("btn-export").addEventListener("click", exportBackup);
+  $("btn-export").addEventListener("click", () => exportBackup("crackit"));
+  $("btn-export-ckt").addEventListener("click", () => exportBackup("ckt"));
   $("btn-import").addEventListener("click", openImport);
   $("gate-import").addEventListener("click", openImport);
   $("setup-import").addEventListener("click", openImport);
@@ -1810,9 +1812,68 @@ function bindEvents() {
 /* boot                                                                */
 /* ------------------------------------------------------------------ */
 
+/* ------------------------------------------------------------------ */
+/* install + offline shell                                             */
+/* ------------------------------------------------------------------ */
+
+let installPrompt = null;
+
+function registerAppShell() {
+  if (!("serviceWorker" in navigator)) return;
+  navigator.serviceWorker
+    .register("sw.js", { scope: "./" })
+    .catch(() => {
+      /* the app still works without the offline copy */
+    });
+}
+
+function setupInstall() {
+  const btn = $("btn-install");
+  if (!btn) return;
+  const standalone =
+    window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+  const showButton = () => {
+    btn.hidden = standalone;
+  };
+  showButton();
+  const hint = $("install-ios-hint");
+  if (hint) hint.hidden = !isIos;
+
+  btn.addEventListener("click", async () => {
+    if (!installPrompt) {
+      openModal("install-modal");
+      return;
+    }
+    installPrompt.prompt();
+    try {
+      await installPrompt.userChoice;
+    } catch {
+      /* the user closed the prompt */
+    }
+    installPrompt = null;
+    btn.hidden = true;
+  });
+
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    btn.hidden = false;
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    btn.hidden = true;
+    toast("App installed. It runs offline from now on.");
+    beep("ok");
+  });
+}
+
 async function boot() {
   loadUiPrefs();
   applyUiPrefs();
+  registerAppShell();
+  setupInstall();
   startRadar("radar");
   startRadar("radar-mini");
   bindEvents();

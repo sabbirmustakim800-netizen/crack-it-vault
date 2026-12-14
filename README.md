@@ -1,8 +1,14 @@
 # CRACK IT — Local Zero-Knowledge Vault
 
-A file you can keep: one encrypted `.crackit` archive for secrets and documents, opened
-only with the passphrase **and** the `.key` file that go with it. It runs in one tab,
-with no server, no account, no build step and no network request after the page loads.
+A file you can keep: one encrypted `.crackit` (or `.ckt`) archive for secrets and
+documents, opened only with the passphrase **and** the `.key` token that go with it.
+It runs in one tab, with no server, no account, no build step and no network request
+after the page loads. It also **installs as an app** on Windows, Linux, Android, iOS
+and iPadOS: the same files, one password.
+
+On a new machine you set a new password for that machine. That password opens nothing
+that was encrypted on another machine. To read data from another machine, open its
+already encrypted `.crackit`/`.ckt` file with the password and token that made it.
 
 Think of it as a small archive program (like zip or 7z) that writes one encrypted file,
 except that the key is split across a passphrase, a physical key file, optionally a
@@ -71,6 +77,28 @@ hardware key, and optionally M-of-N Shamir shares.
 - This slows a person at the keyboard. It does not stop offline guessing; Argon2id and a
   strong passphrase are the real defence.
 
+## Install it on any OS
+
+The site is a PWA (a web app that installs like a program). No store, no installer file,
+no admin rights.
+
+| OS | How |
+| --- | --- |
+| Windows 10/11 | Chrome or Edge → install icon in the address bar → **Install CRACK IT** |
+| Linux | Chrome or Edge → address bar install icon or browser menu → **Install** |
+| Android | Chrome → menu → **Install app** / **Add to Home screen** |
+| iPhone / iPad | Safari → Share → **Add to Home Screen** |
+| macOS | Chrome or Edge → install icon → **Install** (Safari 17+: File → Add to Dock) |
+
+After install, `sw.js` serves every file from the local cache, so the app starts with
+no network. The installed app keeps its own storage: a vault made inside the app is not
+visible to a vault made in the browser tab, and the reverse is also true.
+
+The in-app **INSTALL APP** button appears when the browser offers an install prompt.
+On iOS it opens the Share-menu steps instead.
+
+To rebuild the icons after a design change: `node tools/make-icons.mjs`.
+
 ## Run it locally
 
 ```bash
@@ -112,6 +140,10 @@ js/webauthn.js                 hardware security key (WebAuthn PRF)
 js/db.js                       IndexedDB: vault record + meta (backoff, sentinel)
 js/backoff.js                  lockout ladder
 js/words.js                    diceware word list + generator
+sw.js                          offline app shell (precached, cache-first)
+manifest.webmanifest          PWA name, icons, standalone display
+icons/                         app icons (any + maskable, apple touch)
+tools/make-icons.mjs           icon generator (no dependencies)
 js/vendor/                     vendored Argon2id wasm engine (hash-wasm, MIT)
 tests/                         23 node:test cases
 docs/CRYPTO-SPEC.md            exact formats and parameters

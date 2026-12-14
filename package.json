@@ -1,6 +1,6 @@
 {
   "name": "crack-it-vault",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "A local zero-knowledge archive: Argon2id, AES-256-GCM, a key file, Shamir key shares and a hardware security key.",
