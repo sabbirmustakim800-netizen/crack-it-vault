@@ -1,148 +1,168 @@
 # CRACK IT — Local Zero-Knowledge Vault
 
-A small password vault that runs fully in your browser. One HTML page, two small
-CSS/JS bundles, no server, no build step, no account, and no network requests after
-the page loads.
+A file you can keep: one encrypted `.crackit` archive for secrets and documents, opened
+only with the passphrase **and** the `.key` file that go with it. It runs in one tab,
+with no server, no account, no build step and no network request after the page loads.
 
-The old "admin panel" look is still here — black, terminal green, pixel borders,
-scanlines, a radar. The difference is that the security claims are now true.
+Think of it as a small archive program (like zip or 7z) that writes one encrypted file,
+except that the key is split across a passphrase, a physical key file, optionally a
+hardware key, and optionally M-of-N Shamir shares.
 
-**Live site:** see the Render URL in the repository description / deployment.
+**Live site:** https://crack-it-vault.onrender.com
+**Repository:** https://github.com/sabbirmustakim800-netizen/crack-it-vault
 **License:** MIT.
 
 ---
 
-## What it actually does
+## What it does
 
-- First run: you choose a passphrase. The app makes a random 16-byte salt and
-  derives an AES-256-GCM key with **PBKDF2-HMAC-SHA256, 600,000 rounds**.
-- The whole vault — secrets, labels, audit log, settings — is encrypted as **one**
-  ciphertext and stored in IndexedDB. Nothing else is stored.
-- Every save uses a **new random 12-byte IV**.
-- The AES key is created with `extractable: false`. The passphrase and the key are
-  never written to disk and never sent anywhere.
-- Locking sets the key and the decrypted data to `null` and clears the screen.
-  The vault also locks after **5 minutes idle** or when the tab is hidden.
-- A wrong passphrase fails the GCM tag check. The app shows the same message for a
-  wrong passphrase and for damaged data.
-- After 5 wrong tries in this browser the gate waits **30 s**, then 60 s, 120 s …
-  up to **10 minutes**. The counter and the deadline live in IndexedDB, so a refresh
-  does not reset them.
-- Passphrases need at least 12 characters, are checked against a small blocklist,
-  and have a strength bar. The **GENERATE RANDOM** button makes an 8-word
-  diceware-style passphrase from a 256-word list (about 64 bits).
-- **Export / import** writes and reads an encrypted `.crackit` file. The file holds
-  the same encrypted record; the passphrase is still required.
-- Copying a secret writes it to the clipboard and overwrites the clipboard after
-  **30 seconds**.
-- Wiping the vault needs the exact typed phrase `DELETE MY VAULT`.
+### Keys
 
-Crypto parameters are stored in the record as `{version, kdf, salt, iv, ciphertext}`.
-The UI has a "WHAT IS ACTUALLY STORED" panel that shows the live record fields.
+- **Argon2id** (m = 64 MiB, t = 3, p = 1) turns the passphrase into 32 bytes. Argon2id
+  needs a lot of RAM per guess, so a GPU farm gains far less than it gains against
+  PBKDF2.
+- A random **32-byte `.key` file** is made at setup and is **required at every unlock**.
+  The app will not create a vault without it.
+- Optional **hardware security key** (WebAuthn PRF). The key produces a secret inside
+  the token, and that secret is mixed into the key encryption key. A key without PRF is
+  refused, so the app never pretends.
+- Optional **Shamir M-of-N key shares**. The 32-byte vault key is split into N share
+  files; any M of them open the archive **without** the passphrase, the key file or the
+  security key. Fewer than M give nothing usable.
+- A random 32-byte **vault key (MVK)** does the encryption. It is stored only wrapped by
+  a key encryption key. The data key is imported with `extractable: false`.
 
-## Security model
+### Data
 
-Read the in-app **SECURITY** screen. The short version:
+- Everything is **one AES-256-GCM ciphertext**: secrets, labels, file bytes, the private
+  signing key and the audit log. A new 12-byte IV on every save.
+- The header (vault id, KDF parameters, salt) is bound to the ciphertext as GCM
+  additional data, so a swapped header fails the tag check.
+- **Files go in the vault** (PDF, images, text, up to 8 MiB each) and open in an
+  in-memory viewer: decrypted into RAM, shown from a `blob:` URL, revoked on close.
+  Nothing decrypted is written to disk.
+- **Signed exports.** Every `.crackit` file is signed with Ed25519 (or ECDSA P-256 when
+  the browser has no Ed25519). On import the app says `SIGNATURE VALID` or
+  `SIGNATURE INVALID`.
+- Copies go to the clipboard and are overwritten after **30 seconds**.
+- The vault locks after **5 minutes idle**, when the tab is hidden, or on request. The
+  key and the key file bytes are zeroed, and the decrypted data is dropped.
 
-1. **No server, no sync.** The page makes no network requests after loading. Fonts
-   are local files. `connect-src 'none'` in the CSP enforces this.
-2. **Encrypted at rest.** Secrets, labels and the audit log are inside one
-   AES-256-GCM ciphertext in IndexedDB. Only KDF metadata, salt, IV and the
-   ciphertext length are visible.
-3. **No recovery.** Lose the passphrase, lose the data. There is no reset, no
-   support key, no backdoor.
-4. **Browser code is the trust boundary.** If someone changes the JavaScript, adds a
-   malicious script, or a hostile extension runs in the page, it can read your
-   passphrase while the vault is unlocked. Use the official URL, or host your own
-   copy from source you have read.
-5. **The lockout is local.** It slows a person at this keyboard. It does not stop
-   offline guessing on a copied record. A strong passphrase is the real defence;
-   600,000 PBKDF2 rounds only make each guess slower.
-6. **The clipboard is shared.** Other apps can read it. The 30-second overwrite is
-   best effort, not a guarantee.
-7. **Storage can vanish.** Private mode, clearing site data, or storage pressure can
-   delete IndexedDB. Keep an encrypted backup.
-8. **Not audited.** This is a readable demo, not a replacement for an audited
-   password manager. Use it for low-risk secrets and for learning.
+### Sentinel (self-defence)
+
+- Known-answer self-tests at start, on demand, and during recovery: SHA-256, AES-GCM
+  round trip plus tamper check, Argon2id, Shamir rebuild, IndexedDB round trip.
+- Guards for network calls (`fetch`, XHR, WebSocket, `sendBeacon`), CSP violations,
+  framing and a record that fails validation.
+- A blocking finding **stops the app**: the vault locks, every operation is disabled, a
+  red banner shows the cause, and the state is saved so a reload does not clear it.
+- It retries every 5 seconds, waits a cooldown that grows 10 s → 30 s → 60 s → 120 s →
+  300 s, and re-enables only after a clean run. After 3 failed recoveries it stops and
+  waits for **RUN DIAGNOSTICS**.
+- It is a guard rail, not antivirus. It runs in the same page as any attacker and can be
+  lied to. See [docs/THREAT-MODEL.md](docs/THREAT-MODEL.md).
+
+### Guessing and lockout
+
+- After 5 wrong tries in one browser: 30 s, 60 s, 120 s … up to 10 minutes. The deadline
+  is in IndexedDB, so a refresh does not reset it.
+- Wrong passphrase, wrong key file and damaged data all give the same message and the
+  same GCM failure. No oracle.
+- This slows a person at the keyboard. It does not stop offline guessing; Argon2id and a
+  strong passphrase are the real defence.
 
 ## Run it locally
 
-No build step is required. Use any static file server (ES modules and WebCrypto do
-not work from `file://` in every browser):
-
 ```bash
-python3 -m http.server 3004
-# open http://localhost:3004
+npm test          # crypto, container, shares, sentinel (23 tests)
+npm start         # static server on http://localhost:3004
 ```
 
-or
-
-```bash
-npx serve .
-```
+`npm start` needs Python 3. Any static server works; WebCrypto needs HTTPS or localhost.
 
 ## Host it yourself
 
-It is a plain static site. Copy the repository to any static host:
+Plain static site, no build step.
 
 - **Render:** New → Static Site → connect the repo → Build Command: *(empty)* →
   Publish Directory: `.`
 - **GitHub Pages:** Settings → Pages → deploy from branch, folder `/ (root)`.
-- **Netlify / Cloudflare Pages:** publish directory `.`, no build command.
-- **Nginx:** serve the folder and add a CSP. The page already has a meta CSP; a
-  header is stronger:
+- **Nginx:** serve the folder over HTTPS with a CSP header:
 
 ```nginx
-add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy "no-referrer" always;
 ```
 
-Always serve over HTTPS. WebCrypto needs a secure context
-(`https://` or `localhost`).
-
-## Tests
-
-```bash
-npm test
-```
-
-The tests use Node's built-in test runner and WebCrypto. They cover:
-
-- encrypt → decrypt round trip;
-- wrong passphrase fails with the generic error;
-- a changed ciphertext byte fails the GCM tag;
-- every save gets a new IV and still decrypts;
-- record validation, passphrase rules, the backoff ladder, and the generator.
-
-They do not test the browser UI.
+The page also carries a meta CSP, but a header is stronger. Always use HTTPS.
 
 ## Files
 
 ```
-index.html          the whole app shell
-css/style.css       pixel terminal theme
-js/app.js           screens, state, idle lock, storage flow
-js/crypto.js        PBKDF2 + AES-GCM, payload helpers, strength rules
-js/db.js            IndexedDB (vault record + backoff counter)
-js/backoff.js       lockout ladder
-js/words.js         diceware word list + generator
-tests/crypto.test.mjs
-fonts/              local OFL fonts (Press Start 2P, VT323)
+index.html                     the whole app shell + security model text
+css/style.css                  pixel terminal theme, responsive
+js/app.js                      screens, setup/unlock, files, shares, sentinel UI
+js/crypto.js                   Argon2id, envelope, AES-GCM, signatures, payload
+js/base.js                     hashing, base64, canonical JSON, errors
+js/shamir.js                   Shamir's Secret Sharing over GF(2^8)
+js/filefmt.js                  .crackit container + .share text format
+js/sentinel.js                 self-tests, guards, quarantine state machine
+js/webauthn.js                 hardware security key (WebAuthn PRF)
+js/db.js                       IndexedDB: vault record + meta (backoff, sentinel)
+js/backoff.js                  lockout ladder
+js/words.js                    diceware word list + generator
+js/vendor/                     vendored Argon2id wasm engine (hash-wasm, MIT)
+tests/                         23 node:test cases
+docs/CRYPTO-SPEC.md            exact formats and parameters
+docs/THREAT-MODEL.md           adversaries, limits, audit checklist
+native/                        Android and Tauri source scaffolds (not built here)
+fonts/                         local OFL fonts
 ```
 
-## Limitations
+## Tests
 
-- No sync between devices. Move data with the encrypted `.crackit` export.
-- No key rotation schedule; **FORGE / RE-KEY** makes a new salt and key on demand.
-- IndexedDB metadata is not hidden (salt, IV, iteration count, ciphertext size).
-- The audit log is encrypted but it lives in the same record as the secrets, so it
-  is only as trustworthy as the browser that wrote it.
-- No protection against a compromised browser, a keylogger, or a malicious
-  extension.
-- The radar and scanlines are decoration. The radar reads no network traffic.
+`npm test` runs 23 tests with Node's built-in runner and WebCrypto:
 
-## License
+- Argon2id determinism; encrypt → decrypt round trip; unique IV per save;
+  wrong passphrase and wrong key file give the same error; byte flips fail the tag;
+- Shamir 3-of-5 rebuild, 2 shares fail, duplicate index rejected, share file checksum;
+- `.crackit` container round trip, magic bytes, byte-flip rejection, signature
+  valid/invalid;
+- re-key keeps data and kills the old passphrase; adding shares leaves the data intact;
+- Sentinel self-tests, quarantine on a network attempt, cooldown ladder, recovery,
+  network shield;
+- passphrase rules, lockout ladder, generator.
 
-MIT — see [LICENSE](LICENSE). Fonts are under the SIL Open Font License; their
-license texts are in `fonts/`.
+They do not test the browser UI. The UI was exercised by hand in a browser (setup,
+add secret, encrypt a file, view it in memory, signed export, import with signature
+check, wrong passphrase, lock/unlock, M-of-N share unlock, sentinel quarantine and
+recovery).
+
+## Limitations, plainly
+
+- **Not audited, not certified.** Do not treat it as approved for government use.
+- **This is a web page.** A hostile extension, a modified script or a compromised
+  browser can read the passphrase and the open vault. A browser cannot promise "no
+  network permission" the way a native app can. The native scaffolds under `native/`
+  are the honest answer to that, and they are **not built or tested here**.
+- **Key shares bypass the passphrase by design.** Any M holders can open the archive.
+  Keep shares in separate hands and write down the ceremony.
+- **The signature proves file integrity, not identity.** The public key travels inside
+  the file. Compare the vault id or the key if that matters to you.
+- **No sync, no escrow, no recovery.** Lose the passphrase, the key file, or too many
+  shares, and the data is gone.
+- IndexedDB and the container expose metadata: version, KDF parameters, salt, key file
+  digest, IV, ciphertext size, share plan, credential id.
+- The radar and the scanlines are decoration. The radar reads no traffic.
+
+## Credits
+
+- Fonts: Press Start 2P and VT323 (SIL Open Font License). The Press Start 2P subset is
+  renamed `Crack Pixel 2P` because that font has a Reserved Font Name; see
+  `fonts/OFL.txt`.
+- Argon2id: [hash-wasm](https://github.com/Daninet/hash-wasm) by Dani Biró, MIT licence,
+  vendored in `js/vendor/` with its licence text. The WebAssembly is embedded in the
+  file, so nothing is fetched at run time.
+
+MIT — see [LICENSE](LICENSE). No warranty.

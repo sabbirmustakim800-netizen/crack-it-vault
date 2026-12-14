@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/1.5",
+  "build": {
+    "distDir": "../ui",
+    "devPath": "../ui",
+    "withGlobalTauri": false
+  },
+  "package": {
+    "productName": "CRACK IT",
+    "version": "2.0.0"
+  },
+  "tauri": {
+    "allowlist": {
+      "all": false,
+      "shell": { "all": false, "open": false },
+      "http": { "all": false },
+      "fs": { "all": false }
+    },
+    "bundle": {
+      "active": true,
+      "identifier": "bd.crackit.vault",
+      "targets": "all",
+      "icon": ["icons/icon.png"]
+    },
+    "security": {
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    },
+    "windows": [
+      {
+        "title": "CRACK IT — Local Zero-Knowledge Vault",
+        "width": 1180,
+        "height": 820,
+        "minWidth": 360,
+        "minHeight": 560,
+        "resizable": true,
+        "fullscreen": false,
+        "devtools": false
+      }
+    ]
+  }
+}

@@ -6,13 +6,15 @@
   <meta name="color-scheme" content="dark" />
   <meta name="theme-color" content="#050605" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+        content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; frame-src blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>CRACK IT — Local Zero-Knowledge Vault</title>
-  <meta name="description" content="A local zero-knowledge password vault. AES-256-GCM, PBKDF2-SHA256, IndexedDB. No server. No recovery." />
+  <meta name="description" content="A local zero-knowledge archive. Argon2id, AES-256-GCM, a key file, Shamir key shares and a hardware security key. No server. No recovery." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23050605'/%3E%3Crect x='4' y='3' width='8' height='10' fill='none' stroke='%2300ff66' stroke-width='1.5'/%3E%3Ccircle cx='8' cy='7' r='1.4' fill='%23ff1e38'/%3E%3C/svg%3E" />
-  <link rel="preload" href="fonts/press-start-2p-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/crack-pixel-2p-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/vt323-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="css/style.css" />
+  <!-- Local Argon2id engine (hash-wasm, MIT). No network request: the wasm is inside this file. -->
+  <script src="js/vendor/hash-wasm-argon2.umd.min.js"></script>
 </head>
 <body class="crt">
   <a class="skip" href="#gate-screen">Skip to content</a>
@@ -35,6 +37,13 @@
     </div>
   </header>
 
+  <div id="sentinel-banner" class="sentinel-banner" role="alert" hidden>
+    <span class="sentinel-tag">SENTINEL</span>
+    <p id="sentinel-banner-text">QUARANTINE</p>
+    <span id="sentinel-banner-state" class="mono-dim small">AUTO-RECOVERY ARMED</span>
+    <button id="btn-diagnostics" class="btn tiny" type="button">RUN DIAGNOSTICS</button>
+  </div>
+
   <main>
     <!-- ==================== GATE ==================== -->
     <section id="gate-screen" class="screen" aria-label="Vault gate">
@@ -44,8 +53,9 @@
           <h1 class="logo">CRACK<span class="blink">_</span>IT</h1>
           <p class="tagline">LOCAL ZERO-KNOWLEDGE VAULT</p>
           <p class="lede">
-            Your secrets are encrypted in this browser with AES-256-GCM.
-            Only your passphrase opens them. There is no server to send them to.
+            One encrypted archive for your secrets and files. Argon2id with 64 MiB
+            of RAM, AES-256-GCM, a key file on your desk, optional key shares and an
+            optional hardware key. It runs in this tab. It sends nothing out.
           </p>
 
           <div class="radar-wrap">
@@ -54,10 +64,11 @@
           </div>
 
           <ul class="specs">
-            <li><span>KDF</span><b>PBKDF2-SHA256 · 600,000</b></li>
+            <li><span>KDF</span><b>Argon2id · 64 MiB · t=3</b></li>
             <li><span>CIPHER</span><b>AES-256-GCM · 96-bit IV</b></li>
-            <li><span>STORAGE</span><b>IndexedDB · encrypted only</b></li>
-            <li><span>RECOVERY</span><b>NONE — passphrase only</b></li>
+            <li><span>FACTORS</span><b>passphrase + .key (+ hardware)</b></li>
+            <li><span>KEY SPLIT</span><b>Shamir M-of-N (optional)</b></li>
+            <li><span>RECOVERY</span><b>NONE — no server, no reset</b></li>
           </ul>
         </div>
 
@@ -69,8 +80,8 @@
               <span class="tag">FIRST RUN</span>
             </div>
             <p class="hint">
-              Make a vault now. Pick a passphrase you can remember:
-              it is the only key. Nobody can reset it for you.
+              Make a vault now. You need a passphrase and a .key file.
+              Both are required at every unlock.
             </p>
 
             <form id="setup-form" autocomplete="off" novalidate>
@@ -100,16 +111,73 @@
                 <input id="setup-confirm" type="password" autocomplete="new-password" />
               </label>
 
+              <div class="box">
+                <div class="box-head">
+                  <h3>STEP 2 · KEY FILE</h3>
+                  <span class="tag danger">REQUIRED</span>
+                </div>
+                <p id="setup-keyfile-status" class="mono-dim small">NO .KEY FILE YET — MAKE ONE.</p>
+                <p class="hint small">
+                  A 32-byte random file. Keep it on a USB stick, apart from the backup.
+                  Without it even the right passphrase opens nothing.
+                </p>
+                <div class="gen-row">
+                  <button id="setup-keyfile-make" class="btn" type="button">MAKE .KEY FILE</button>
+                  <button id="setup-keyfile-download" class="btn" type="button" hidden>DOWNLOAD .KEY</button>
+                </div>
+                <label class="check">
+                  <input id="setup-ack-keyfile" type="checkbox" />
+                  <span>I saved the .key file. Nobody can rebuild it.</span>
+                </label>
+              </div>
+
+              <div class="box">
+                <div class="box-head">
+                  <h3>STEP 3 · OPTIONS</h3>
+                  <span class="tag">OPTIONAL</span>
+                </div>
+
+                <label class="check">
+                  <input id="setup-shares-on" type="checkbox" />
+                  <span>Split the master key with Shamir's Secret Sharing.</span>
+                </label>
+                <div id="setup-share-options" class="share-options" hidden>
+                  <label class="field inline">
+                    <span>NEEDED (M)</span>
+                    <input id="setup-share-m" type="number" min="2" max="16" value="3" />
+                  </label>
+                  <label class="field inline">
+                    <span>TOTAL (N)</span>
+                    <input id="setup-share-n" type="number" min="2" max="16" value="5" />
+                  </label>
+                  <p class="hint small">
+                    Any M shares open the vault <b>without</b> the passphrase.
+                    Give each share to a different person.
+                  </p>
+                </div>
+
+                <label class="check">
+                  <input id="setup-hw-on" type="checkbox" />
+                  <span>Require a hardware security key (WebAuthn PRF).</span>
+                </label>
+                <p id="setup-hw-status" class="mono-dim small">Optional. A key with WebAuthn PRF.</p>
+                <button id="setup-hw-enroll" class="btn wide" type="button">ENROLL SECURITY KEY</button>
+              </div>
+
               <label class="check">
                 <input id="setup-ack" type="checkbox" />
-                <span>I understand: lost passphrase = lost data.</span>
+                <span>I understand: lost passphrase or lost key file = lost data.</span>
               </label>
 
               <p id="setup-msg" class="msg" role="alert"></p>
               <button id="setup-submit" class="btn primary wide" type="submit">INITIALIZE VAULT</button>
             </form>
 
-            <p class="fine">Record written: salt, IV, ciphertext. Never the passphrase.</p>
+            <p class="fine">
+              Record written: KDF parameters, salt, key file digest, wrapped key,
+              IV, ciphertext. Never the passphrase, the key file or the vault key.
+            </p>
+            <button id="setup-import" class="btn wide ghost" type="button">IMPORT .CRACKIT FILE</button>
           </div>
 
           <!-- UNLOCK -->
@@ -118,7 +186,7 @@
               <h2>VAULT LOCKED</h2>
               <span class="tag danger">SEALED</span>
             </div>
-            <p id="unlock-hint" class="hint">Enter your passphrase to derive the key.</p>
+            <p id="unlock-hint" class="hint">Enter your passphrase and choose your .key file.</p>
             <p id="unlock-meta" class="mono-dim small"></p>
 
             <form id="unlock-form" autocomplete="off" novalidate>
@@ -127,13 +195,18 @@
                 <input id="unlock-pass" type="password" spellcheck="false" autocomplete="current-password"
                        aria-describedby="unlock-msg" />
               </label>
+              <label class="field">
+                <span id="unlock-keyfile-label">.KEY FILE</span>
+                <input id="unlock-keyfile" type="file" accept=".key,application/octet-stream" />
+              </label>
               <p id="lockout-msg" class="lockout" hidden></p>
               <p id="unlock-msg" class="msg" role="alert"></p>
               <button id="unlock-submit" class="btn primary wide" type="submit">UNLOCK</button>
             </form>
 
             <div class="divider"><span>OR</span></div>
-            <button id="gate-import" class="btn wide" type="button">IMPORT .CRACKIT BACKUP</button>
+            <button id="gate-shares" class="btn wide" type="button" hidden>UNLOCK WITH KEY SHARES</button>
+            <button id="gate-import" class="btn wide" type="button">IMPORT .CRACKIT FILE</button>
             <button id="gate-security" class="btn wide ghost" type="button">READ THE SECURITY MODEL</button>
           </div>
         </div>
@@ -145,43 +218,64 @@
       <div class="vault-banner">
         <div>
           <p class="eyebrow">// SESSION ACTIVE</p>
-          <h1 class="screen-title">YOUR VAULT</h1>
+          <h1 class="screen-title">YOUR ARCHIVE</h1>
         </div>
         <p class="banner-note">
-          Everything below is encrypted as one record.
-          The vault locks after 5 minutes idle or when this tab is hidden.
+          Secrets and files are inside one ciphertext. The vault locks after
+          5 minutes idle, when this tab is hidden, or when the Sentinel says stop.
         </p>
       </div>
 
       <div class="kpis">
         <div class="kpi"><span>SECRETS</span><b id="kpi-secrets">00</b><i>encrypted</i></div>
+        <div class="kpi"><span>FILES</span><b id="kpi-files">00</b><i>in memory only</i></div>
         <div class="kpi"><span>AUDIT EVENTS</span><b id="kpi-events">00</b><i>encrypted</i></div>
         <div class="kpi"><span>FAILED TRIES</span><b id="kpi-fails">00</b><i>persisted</i></div>
         <div class="kpi"><span>LAST SAVE</span><b id="kpi-saved">--:--</b><i>new IV each save</i></div>
       </div>
 
       <div class="vault-grid">
-        <div class="panel">
-          <div class="panel-head">
-            <h2>SECRETS</h2>
-            <span class="tag" id="secret-count">0 ITEMS</span>
+        <div class="column">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>SECRETS</h2>
+              <span class="tag" id="secret-count">0 ITEMS</span>
+            </div>
+
+            <form id="add-form" class="add-form" autocomplete="off" novalidate>
+              <label class="field">
+                <span>LABEL</span>
+                <input id="add-label" type="text" maxlength="60" placeholder="bank / email / ssh" />
+              </label>
+              <label class="field">
+                <span>SECRET VALUE</span>
+                <input id="add-secret" type="password" maxlength="2000" autocomplete="off" placeholder="value" />
+              </label>
+              <button class="btn primary" type="submit">ENCRYPT + STORE</button>
+            </form>
+            <p id="add-msg" class="msg" role="alert"></p>
+
+            <ul id="secret-list" class="secret-list"></ul>
+            <p id="empty-secrets" class="empty">NO SECRETS YET. ADD ONE ABOVE.</p>
           </div>
 
-          <form id="add-form" class="add-form" autocomplete="off" novalidate>
-            <label class="field">
-              <span>LABEL</span>
-              <input id="add-label" type="text" maxlength="60" placeholder="bank / email / ssh" />
-            </label>
-            <label class="field">
-              <span>SECRET VALUE</span>
-              <input id="add-secret" type="password" maxlength="2000" autocomplete="off" placeholder="value" />
-            </label>
-            <button class="btn primary" type="submit">ENCRYPT + STORE</button>
-          </form>
-          <p id="add-msg" class="msg" role="alert"></p>
-
-          <ul id="secret-list" class="secret-list"></ul>
-          <p id="empty-secrets" class="empty">NO SECRETS YET. ADD ONE ABOVE.</p>
+          <div class="panel">
+            <div class="panel-head">
+              <h2>ENCRYPTED FILES</h2>
+              <span class="tag" id="file-count">0 FILES</span>
+            </div>
+            <p class="hint">
+              PDF, image or text files go into the same ciphertext. A viewer opens
+              them from RAM. Nothing decrypted is written to disk.
+            </p>
+            <div class="gen-row">
+              <input id="file-input" type="file" multiple accept="*/*" />
+              <button id="btn-add-files" class="btn" type="button">ENCRYPT FILE(S)</button>
+            </div>
+            <p id="file-msg" class="msg" role="alert"></p>
+            <ul id="file-list" class="file-list"></ul>
+            <p id="empty-files" class="empty">NO FILES YET.</p>
+          </div>
         </div>
 
         <aside class="side">
@@ -199,11 +293,28 @@
           </div>
 
           <div class="panel">
+            <div class="panel-head">
+              <h2>SENTINEL</h2>
+              <span class="tag" id="sentinel-state">HEALTHY</span>
+            </div>
+            <p class="hint">
+              Self-tests and runtime guards. A failed check stops the vault and
+              keeps it stopped until a clean run.
+            </p>
+            <ul id="sentinel-checks" class="check-list"></ul>
+            <button id="btn-run-tests" class="btn wide" type="button">RUN SELF-TESTS</button>
+            <p class="mono-dim small">ANOMALY LOG</p>
+            <ul id="sentinel-findings" class="audit-list"></ul>
+          </div>
+
+          <div class="panel">
             <div class="panel-head"><h2>VAULT OPS</h2></div>
             <div class="ops">
               <button id="btn-export" class="btn" type="button">EXPORT .CRACKIT</button>
               <button id="btn-import" class="btn" type="button">IMPORT</button>
               <button id="btn-forge" class="btn" type="button">FORGE / RE-KEY</button>
+              <button id="btn-share-manage" class="btn" type="button">KEY SHARES</button>
+              <button id="btn-hw-enroll" class="btn" type="button">ADD SECURITY KEY</button>
               <button id="btn-wipe" class="btn danger" type="button">WIPE VAULT</button>
             </div>
           </div>
@@ -224,13 +335,13 @@
           <span class="tag">INDEXEDDB</span>
         </div>
         <dl class="stored" id="stored-fields"></dl>
-        <p class="hint">No passphrase, no key, no plaintext is written to disk.</p>
+        <p class="hint">No passphrase, no key file, no key share and no plaintext is written to disk.</p>
       </div>
     </section>
   </main>
 
   <footer class="foot">
-    <span>CRACK_IT v1.0 · LOCAL ONLY</span>
+    <span>CRACK_IT v2.0 · LOCAL ONLY</span>
     <button id="foot-security" class="linklike" type="button">SECURITY MODEL</button>
     <span>MIT LICENSE · NO WARRANTY</span>
   </footer>
@@ -243,57 +354,84 @@
         <button id="security-close" class="btn tiny" type="button">CLOSE</button>
       </div>
       <div class="prose">
-        <p class="callout">Short version: your data stays in this tab, and your passphrase is the only key.</p>
+        <p class="callout">Short version: the data stays in this tab. It needs your passphrase, your .key file and, if you enrol one, your hardware key.</p>
 
         <h3>1. Where your data goes</h3>
-        <p>Nowhere. The page has no server and makes no network requests after it loads.
-          The fonts are local files in this repo. Your secrets, labels and audit log are
-          encrypted in this browser and saved in IndexedDB on this device only.</p>
+        <p>Nowhere. There is no server. After the page loads it makes no network requests.
+          The CSP says <code>connect-src 'none'</code>, the fonts are local files, and the
+          Sentinel refuses and logs any call to <code>fetch</code>, XHR, WebSocket or
+          <code>sendBeacon</code>. Your secrets and files live in IndexedDB on this device only.</p>
 
-        <h3>2. What is encrypted</h3>
-        <p>The whole vault is one AES-256-GCM ciphertext: secrets, labels, audit log and
-          settings. It is sealed with a key derived from your passphrase by
-          PBKDF2-HMAC-SHA256 with 600,000 rounds and a random 16-byte salt.
-          Every save uses a new random 12-byte IV. The key is not extractable and is
-          dropped from memory on lock.</p>
-        <p>Visible metadata: vault version, KDF settings, salt, IV, ciphertext length.
-          That metadata is needed to derive the key and decrypt. It is not secret.</p>
+        <h3>2. What is encrypted, and with what</h3>
+        <p>The whole archive is one AES-256-GCM ciphertext: secrets, file bytes, labels,
+          signing key and audit log. It is sealed with a random 32-byte vault key, and every
+          save uses a new 12-byte IV. The vault key is stored only wrapped by a key
+          encryption key.</p>
+        <p>The key encryption key comes from four inputs, mixed with SHA-256:
+          <b>your passphrase</b> through Argon2id (64 MiB of RAM, 3 passes, 1 lane),
+          the <b>32-byte salt</b>, the <b>.key file</b> (hashed), and the
+          <b>security key output</b> when one is enrolled. Argon2id needs 1 GiB per guess to
+          attack in parallel, so a GPU farm gains far less than it gains against PBKDF2.
+          That makes guessing slower. It does not make a weak passphrase safe.</p>
 
-        <h3>3. Wrong passphrase</h3>
-        <p>The GCM tag check fails. You get one message for a wrong passphrase and for
-          damaged data. There is no hint and no partial unlock.</p>
+        <h3>3. The .key file is required</h3>
+        <p>Setup makes a random 32-byte file and requires you to save it. Every unlock asks
+          for it again. Somebody who copies your encrypted record but not your key file has
+          only the passphrase half. Lose the file and the archive is gone.</p>
 
-        <h3>4. What you must not lose</h3>
-        <p>There is no recovery, no reset link and no support key. If you forget the
-          passphrase, the data is gone. Export an encrypted backup and keep it somewhere
-          safe. The backup still needs the passphrase.</p>
+        <h3>4. Key shares are a second door</h3>
+        <p>Optional. Shamir's Secret Sharing over GF(256) splits the 32-byte vault key into N
+          shares. Any M rebuild it, fewer give nothing usable. <b>M shares open the archive
+          without the passphrase, the key file or the security key.</b> That is the point of a
+          break-glass key, and it is also the risk. Keep shares in separate hands. Making a
+          new share set cancels the old one.</p>
 
-        <h3>5. The honest limit of browser crypto</h3>
-        <p>This code runs in your browser. If someone changes the code, adds a malicious
-          script, or a hostile extension runs in the same page, it can read your passphrase
-          while the vault is unlocked. Use the official URL, or host your own copy from
-          source you checked. Do not unlock a vault on a page you do not trust.</p>
+        <h3>5. Hardware security key</h3>
+        <p>Optional. The WebAuthn PRF extension makes a secret inside the key. That secret is
+          mixed into the key encryption key. Enrolment is refused if the key cannot return PRF
+          output, so the app never pretends. A security key that stays in the same bag as the
+          .key file protects against one theft, not two.</p>
 
-        <h3>6. Guessing and lockout</h3>
-        <p>This page adds a delay after 5 wrong tries in this browser: 30 s, 60 s, 120 s,
-          up to 10 minutes. The delay is stored in IndexedDB, so a refresh does not clear it.
-          It slows a person at this keyboard. It does not stop an attacker who copies the
-          encrypted record and guesses offline. A strong passphrase is your real defence;
-          600,000 PBKDF2 rounds only make each guess slower.</p>
+        <h3>6. Signatures</h3>
+        <p>Every export is signed (Ed25519 when the browser supports it, else ECDSA P-256)
+          over the header, the record and the ciphertext. On import the app says
+          <b>SIGNATURE VALID</b> or <b>SIGNATURE INVALID</b>. A valid signature means the file
+          was made by the holder of this vault's signing key and was not changed afterwards.
+          It is not a government certificate and it carries no identity proof.</p>
 
-        <h3>7. Clipboard and screen</h3>
-        <p>Copying a secret writes it to the system clipboard. Other apps can read the
-          clipboard. This page overwrites it after 30 seconds, but the clipboard is never
-          fully private. A secret shown on screen can be seen or captured.</p>
+        <h3>7. Wrong factors</h3>
+        <p>A wrong passphrase, a wrong key file and damaged data all fail the same GCM tag
+          check and give the same message. There is no hint and no partial unlock. This
+          stops an attacker from using the app as an oracle.</p>
 
-        <h3>8. Storage can disappear</h3>
-        <p>IndexedDB can be cleared by you, by the browser, by private mode, or by storage
-          pressure. Keep the encrypted backup file.</p>
+        <h3>8. Guessing, lockout, and the honest limit</h3>
+        <p>After 5 wrong tries in this browser the gate waits 30 s, 60 s, 120 s … up to
+          10 minutes, and the deadline is in IndexedDB so a refresh does not clear it.
+          That slows a person at this keyboard. It does not stop offline guessing on a copied
+          record. Argon2id is your real defence there.</p>
 
-        <h3>9. What this is not</h3>
-        <p>This is a small, readable demonstration vault. It has not had an external
-          security audit. Use it to learn and to store low-risk secrets. For high-value
-          accounts, use an audited password manager.</p>
+        <h3>9. What the Sentinel can and cannot do</h3>
+        <p>The Sentinel runs known-answer self-tests (AES-GCM round trip and tamper check,
+          SHA-256, Argon2id, Shamir rebuild, IndexedDB round trip) and watches for network
+          attempts, CSP violations and framing. A failed or suspicious check locks the vault,
+          records the finding and blocks every operation. It re-tests every 5 seconds, waits
+          for a growing cooldown, and re-enables only after a clean run. After 3 failed
+          automatic recoveries it stops trying and waits for you.</p>
+        <p>This is a guard rail, not antivirus. It runs in the same page as the attacker.
+          It cannot see what an extension does outside this tab, and code that already runs
+          in the page can lie to it.</p>
+
+        <h3>10. What this is not</h3>
+        <p>It is not audited, certified or approved for government use. A browser page cannot
+          promise "no network permission" the way a native app can: the browser itself can
+          sync, update and phone home. If you need that guarantee, use the native builds in
+          <code>native/</code> and have your own security team audit them. For high-value
+          material, use an audited product and a real key ceremony.</p>
+
+        <h3>11. What you must not lose</h3>
+        <p>No recovery, no reset link, no support key. Forget the passphrase, lose the key
+          file, or lose too many shares, and the data is gone. Export a signed encrypted
+          backup and test an import on a spare browser.</p>
       </div>
     </div>
   </div>
@@ -302,12 +440,12 @@
   <div id="forge-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="forge-title" hidden>
     <div class="panel modal-card">
       <div class="panel-head">
-        <h2 id="forge-title">FORGE CUSTOM VAULT</h2>
+        <h2 id="forge-title">FORGE / RE-KEY VAULT</h2>
         <button id="forge-close" class="btn tiny" type="button">CLOSE</button>
       </div>
       <p class="hint">
-        This makes a new random salt and a new key, then re-encrypts the current data.
-        Your old passphrase will stop working. Export a backup first.
+        New salt, new wrapped key, same data. Your current .key file stays valid and is
+        reused. The old passphrase stops working. <b>Every existing key share stops working.</b>
       </p>
       <form id="forge-form" autocomplete="off" novalidate>
         <label class="field">
@@ -339,23 +477,88 @@
   <div id="import-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title" hidden>
     <div class="panel modal-card">
       <div class="panel-head">
-        <h2 id="import-title">IMPORT ENCRYPTED BACKUP</h2>
+        <h2 id="import-title">IMPORT .CRACKIT FILE</h2>
         <button id="import-close" class="btn tiny" type="button">CLOSE</button>
       </div>
-      <p class="hint">The file is already encrypted. Its passphrase will replace the current vault.</p>
+      <p class="hint">
+        The file is already encrypted. Its signature is checked first. You need its
+        passphrase and its .key file.
+      </p>
       <form id="import-form" novalidate>
         <label class="field">
           <span>.CRACKIT FILE</span>
-          <input id="import-file" type="file" accept=".crackit,application/json" />
+          <input id="import-file" type="file" accept=".crackit,application/octet-stream" />
         </label>
         <p id="import-preview" class="mono-dim small">No file selected.</p>
         <label class="field">
           <span>PASSPHRASE FOR THIS FILE</span>
           <input id="import-pass" type="password" autocomplete="off" />
         </label>
+        <label class="field">
+          <span>.KEY FILE FOR THIS VAULT</span>
+          <input id="import-keyfile" type="file" accept=".key,application/octet-stream" />
+        </label>
         <p id="import-msg" class="msg" role="alert"></p>
         <button id="import-submit" class="btn primary wide" type="submit" disabled>VERIFY + IMPORT</button>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== KEY SHARES (MANAGE) ==================== -->
+  <div id="share-manage-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-manage-title" hidden>
+    <div class="panel modal-card">
+      <div class="panel-head">
+        <h2 id="share-manage-title">KEY SHARES</h2>
+        <button class="btn tiny" type="button" data-close="share-manage-modal">CLOSE</button>
+      </div>
+      <p class="hint">
+        Shamir's Secret Sharing splits the vault key. Any M of the shares rebuild it
+        without the passphrase. A new set cancels the old set.
+      </p>
+      <div class="share-options">
+        <label class="field inline">
+          <span>NEEDED (M)</span>
+          <input id="share-m" type="number" min="2" max="16" value="3" />
+        </label>
+        <label class="field inline">
+          <span>TOTAL (N)</span>
+          <input id="share-n" type="number" min="2" max="16" value="5" />
+        </label>
+        <button id="share-make" class="btn" type="button">MAKE NEW SHARE SET</button>
+      </div>
+      <p id="share-manage-msg" class="msg" role="alert"></p>
+      <div id="share-download-list" class="share-list"></div>
+      <p class="fine">Each row downloads one .share file. Hand one to each officer, in person.</p>
+    </div>
+  </div>
+
+  <!-- ==================== KEY SHARES (UNLOCK) ==================== -->
+  <div id="share-unlock-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="share-unlock-title" hidden>
+    <div class="panel modal-card">
+      <div class="panel-head">
+        <h2 id="share-unlock-title">UNLOCK WITH SHARES</h2>
+        <button class="btn tiny" type="button" data-close="share-unlock-modal">CLOSE</button>
+      </div>
+      <p id="share-unlock-plan" class="mono-dim small"></p>
+      <label class="field">
+        <span>SHARE FILES</span>
+        <input id="share-unlock-files" type="file" multiple accept=".share,text/plain" />
+      </label>
+      <ul id="share-unlock-list" class="check-list"></ul>
+      <p id="share-unlock-msg" class="msg" role="alert"></p>
+      <button id="share-unlock-submit" class="btn primary wide" type="button" disabled>COMBINE + UNLOCK</button>
+    </div>
+  </div>
+
+  <!-- ==================== IN-MEMORY VIEWER ==================== -->
+  <div id="viewer-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="viewer-title" hidden>
+    <div class="panel modal-card wide-card">
+      <div class="panel-head sticky-head">
+        <h2 id="viewer-title">FILE</h2>
+        <button id="viewer-close" class="btn tiny" type="button">CLOSE</button>
+      </div>
+      <p id="viewer-note" class="hint"></p>
+      <div id="viewer-body" class="viewer-body"></div>
     </div>
   </div>
 
@@ -367,8 +570,9 @@
         <button id="wipe-cancel" class="btn tiny" type="button">CANCEL</button>
       </div>
       <p class="hint danger-text">
-        This deletes the encrypted record and the failed-try counter from this browser.
-        It cannot be undone. Without a backup, the data is gone.
+        This deletes the encrypted record, the Sentinel state and the failed-try
+        counter from this browser. It cannot be undone. Without a backup and the
+        .key file, the data is gone.
       </p>
       <label class="field">
         <span>TYPE "DELETE MY VAULT" TO CONFIRM</span>

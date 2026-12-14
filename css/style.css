@@ -2,9 +2,11 @@
    CRACK IT — pixel terminal styling
    ========================================================= */
 
+/* Subset of Press Start 2P, renamed: its OFL has a Reserved Font Name and this
+   copy is a modified (subset) version. See fonts/OFL.txt. */
 @font-face {
-  font-family: "Press Start 2P";
-  src: url("../fonts/press-start-2p-latin.woff2") format("woff2");
+  font-family: "Crack Pixel 2P";
+  src: url("../fonts/crack-pixel-2p-latin.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
@@ -30,7 +32,7 @@
   --text: #c7f5d6;
   --muted: #6f9a80;
   --black: #000000;
-  --px: "Press Start 2P", "Courier New", monospace;
+  --px: "Crack Pixel 2P", "Courier New", monospace;
   --mono: "VT323", "Courier New", monospace;
 }
 
@@ -58,22 +60,6 @@ body {
   padding-bottom: 48px;
 }
 
-body.crt::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 9990;
-  pointer-events: none;
-  background: repeating-linear-gradient(
-    to bottom,
-    rgba(0, 0, 0, 0.34) 0,
-    rgba(0, 0, 0, 0.34) 2px,
-    rgba(0, 0, 0, 0) 2px,
-    rgba(0, 0, 0, 0) 4px
-  );
-  opacity: 0.7;
-}
-
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--line-bright) var(--bg);
@@ -98,6 +84,22 @@ body.crt::before {
   z-index: 9989;
   pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, 0.55) 100%);
+}
+
+body.crt::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.34) 0,
+    rgba(0, 0, 0, 0.34) 2px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0) 4px
+  );
+  opacity: 0.7;
 }
 
 [hidden] {
@@ -1163,4 +1165,229 @@ input:disabled {
 :focus-visible {
   outline: 2px solid var(--green);
   outline-offset: 2px;
+}
+
+/* =========================================================
+   v2 components: key file, shares, sentinel, files, viewer
+   ========================================================= */
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.sentinel-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  margin: 0 0 8px;
+  border-top: 2px solid var(--red);
+  border-bottom: 2px solid var(--red);
+  background: #1a0407;
+  color: var(--text);
+}
+
+.sentinel-banner p {
+  margin: 0;
+  flex: 1 1 260px;
+  color: #ffb9c1;
+  overflow-wrap: anywhere;
+}
+
+.sentinel-tag {
+  font-family: var(--px);
+  font-size: 8px;
+  letter-spacing: 1px;
+  padding: 4px 6px;
+  background: var(--red);
+  color: var(--black);
+}
+
+.sentinel-banner .btn.tiny {
+  border-color: var(--red);
+  color: #ffd4da;
+}
+
+.box {
+  border: 2px solid var(--line);
+  background: #040906;
+  padding: 11px;
+  margin: 12px 0;
+}
+
+.box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.box-head h3 {
+  margin: 0;
+  font-family: var(--px);
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--green);
+  font-weight: 400;
+  line-height: 1.8;
+}
+
+.box .gen-row {
+  margin-top: 8px;
+}
+
+.box .check {
+  margin-top: 8px;
+}
+
+.share-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.field.inline {
+  margin: 0;
+  max-width: 130px;
+}
+
+.field.inline input {
+  padding: 8px;
+}
+
+input[type="file"] {
+  min-width: 0;
+  width: 100%;
+  padding: 8px;
+  background: #020503;
+  border: 2px solid var(--line);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 16px;
+}
+
+input[type="file"]::file-selector-button {
+  margin-right: 8px;
+  padding: 6px 8px;
+  border: 2px solid var(--line-bright);
+  background: #07130c;
+  color: var(--green);
+  font-family: var(--px);
+  font-size: 7px;
+  letter-spacing: 1px;
+  cursor: pointer;
+}
+
+.check-list,
+.file-list,
+.share-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.check-list li,
+.file-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  background: #040906;
+  font-size: 17px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.check-list li.ok {
+  color: var(--green-soft);
+  border-color: var(--line-bright);
+}
+
+.check-list li.bad,
+.audit-list li.bad {
+  color: #ffb9c1;
+  border-color: var(--red);
+}
+
+.file-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.file-meta b {
+  font-weight: 400;
+  color: var(--green-soft);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+.share-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  background: #040906;
+  font-family: var(--px);
+  font-size: 8px;
+  letter-spacing: 1px;
+  color: var(--green-dim);
+}
+
+.viewer-body {
+  margin-top: 10px;
+  max-height: 68vh;
+  overflow: auto;
+  border: 2px solid var(--line);
+  background: #020503;
+}
+
+.viewer-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  image-rendering: pixelated;
+}
+
+.viewer-frame {
+  display: block;
+  width: 100%;
+  height: 66vh;
+  border: 0;
+  background: #020503;
+}
+
+.viewer-text {
+  margin: 0;
+  padding: 12px;
+  font-family: var(--mono);
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 961px) {
+  .kpis {
+    grid-template-columns: repeat(5, 1fr);
+  }
 }

@@ -1,12 +1,15 @@
 {
   "name": "crack-it-vault",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "A local zero-knowledge password vault in the browser.",
+  "description": "A local zero-knowledge archive: Argon2id, AES-256-GCM, a key file, Shamir key shares and a hardware security key.",
   "license": "MIT",
   "scripts": {
     "start": "python3 -m http.server 3004",
     "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "hash-wasm": "^4.13.0"
   }
 }
