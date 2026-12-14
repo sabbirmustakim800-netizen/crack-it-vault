@@ -125,6 +125,17 @@ add_header Referrer-Policy "no-referrer" always;
 
 The page also carries a meta CSP, but a header is stronger. Always use HTTPS.
 
+One exception: serve `sw.js` **without** the strict `connect-src 'none'` policy. The
+service worker needs to fetch the app's own files once, to fill its offline cache. A
+service worker takes its policy from the headers of its own script response:
+
+```nginx
+location = /sw.js {
+    add_header Content-Security-Policy "default-src 'self'" always;
+    add_header Cache-Control "no-cache" always;
+}
+```
+
 ## Files
 
 ```
