@@ -1,0 +1,80 @@
+{
+  "name": "crack-it-vault-desktop",
+  "productName": "CRACK IT",
+  "version": "2.1.0",
+  "private": true,
+  "description": "CRACK IT desktop app: the local zero-knowledge vault, installed as a normal program.",
+  "license": "MIT",
+  "author": "CRACK IT",
+  "main": "main.cjs",
+  "scripts": {
+    "prepare-www": "node ../../tools/pack-desktop.mjs",
+    "start": "npm run prepare-www && electron .",
+    "dist:linux": "npm run prepare-www && electron-builder --linux AppImage",
+    "dist:win": "npm run prepare-www && electron-builder --win zip nsis",
+    "dist:mac": "npm run prepare-www && electron-builder --mac zip dmg",
+    "dist:dir": "npm run prepare-www && electron-builder --dir"
+  },
+  "build": {
+    "appId": "com.crackit.vault",
+    "productName": "CRACK IT",
+    "copyright": "MIT licence. No warranty.",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "www/**/*"
+    ],
+        "asar": true,
+    "publish": null,
+    "artifactName": "crack-it-vault-${version}-${os}-${arch}.${ext}",
+    "linux": {
+      "target": ["AppImage"],
+      "executableName": "crack-it-vault",
+      "category": "Utility",
+      "icon": "build/icon.png",
+      "synopsis": "Local zero-knowledge vault",
+      "description": "Encrypt files with a passphrase and a key file. No server, no account, no network."
+    },
+    "win": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "CRACK IT"
+    },
+    "mac": {
+      "target": [
+        "zip",
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.utilities"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

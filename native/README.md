@@ -9,12 +9,16 @@ phone home. A native build can:
 * lock key memory (`mlock` / `VirtualLock`) and wipe it (`zeroize`) when the vault locks;
 * keep the decrypted viewer data in RAM, with no temporary files.
 
-Two scaffolds live here:
+One finished build and two source scaffolds live here:
 
 ```
-native/android/        Kotlin WebView shell, no INTERNET permission, FLAG_SECURE
-native/desktop-tauri/  Rust + Tauri shell, memory locking, network blocked
+native/desktop/        Electron desktop app — Windows zip + installer, Linux AppImage, macOS dmg
+native/android/        Kotlin WebView shell, no INTERNET permission, FLAG_SECURE (scaffold)
+native/desktop-tauri/  Rust + Tauri shell, memory locking, network blocked (scaffold)
 ```
+
+`native/desktop/` is the build that ships today: `cd native/desktop && npm install &&
+npm run dist:win` (or `dist:linux`). See its README for the limits.
 
 ## Status — read this first
 

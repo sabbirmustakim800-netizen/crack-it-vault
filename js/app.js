@@ -1818,7 +1818,11 @@ function bindEvents() {
 
 let installPrompt = null;
 
+/* The desktop build ships its own files: no install prompt, no service worker. */
+const isDesktopShell = Boolean(window.crackitDesktop);
+
 function registerAppShell() {
+  if (isDesktopShell) return;
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
     .register("sw.js", { scope: "./" })
@@ -1830,6 +1834,10 @@ function registerAppShell() {
 function setupInstall() {
   const btn = $("btn-install");
   if (!btn) return;
+  if (isDesktopShell) {
+    btn.hidden = true;
+    return;
+  }
   const standalone =
     window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);

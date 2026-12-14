@@ -77,9 +77,48 @@ hardware key, and optionally M-of-N Shamir shares.
 - This slows a person at the keyboard. It does not stop offline guessing; Argon2id and a
   strong passphrase are the real defence.
 
-## Install it on any OS
+## Install it as a normal program
 
-The site is a PWA (a web app that installs like a program). No store, no installer file,
+There are two builds: the **desktop app** (a real program on the machine) and the
+**browser app** (a PWA, installed by the browser).
+
+### Desktop app
+
+No store, no browser install, no admin rights, no server.
+
+| OS | File | How |
+| --- | --- |
+| Windows 10/11 x64 | `crack-it-vault-<version>-win-x64.zip` | Unzip the folder anywhere, then double-click `CRACK IT.exe` |
+| Linux x64 | `crack-it-vault-<version>-linux-x86_64.AppImage` | `chmod +x` the file, then double-click it |
+| macOS | build it yourself (see below) | no signed build is shipped |
+
+The zip is the "like a zip" install: unzip and run, nothing to set up. The app keeps its
+vault in its own user folder (`%APPDATA%\CRACK IT`, `~/.config/CRACK IT`), so a vault made
+in the app does not mix with a vault made in a browser tab.
+
+The builds are **not code-signed**. Windows SmartScreen asks you to confirm "unknown
+publisher" the first time, and macOS blocks the app until you allow it. Sign the build with
+your own certificate before you give it to other people.
+
+Build them yourself:
+
+```bash
+cd native/desktop
+npm install
+npm run dist:win     # zip + installer .exe — run on Windows; the installer needs Wine on Linux
+npm run dist:linux   # AppImage
+npm run dist:mac     # zip + dmg — run on macOS
+```
+
+The shell is small. It opens one window, serves the bundled files over a private `app://`
+scheme, cancels every network request in the main process, and gives the page no Node
+access. The passphrase, the key file and the decrypted files never enter the shell. Read
+[native/desktop/README.md](native/desktop/README.md) for what it blocks and what it does
+not.
+
+### Browser app
+
+Same app as a PWA (a web app that installs like a program). No store, no installer file,
 no admin rights.
 
 | OS | How |
@@ -163,7 +202,10 @@ js/vendor/                     vendored Argon2id wasm engine (hash-wasm, MIT)
 tests/                         23 node:test cases
 docs/CRYPTO-SPEC.md            exact formats and parameters
 docs/THREAT-MODEL.md           adversaries, limits, audit checklist
-native/                        Android and Tauri source scaffolds (not built here)
+native/desktop/                Electron desktop app: Windows zip + installer, Linux AppImage, macOS dmg
+native/android/                Kotlin WebView scaffold (not built here)
+native/desktop-tauri/          Rust + Tauri scaffold (not built here)
+tools/pack-desktop.mjs         copies the web app into native/desktop/www
 fonts/                         local OFL fonts
 ```
 
@@ -189,10 +231,10 @@ recovery).
 ## Limitations, plainly
 
 - **Not audited, not certified.** Do not treat it as approved for government use.
-- **This is a web page.** A hostile extension, a modified script or a compromised
-  browser can read the passphrase and the open vault. A browser cannot promise "no
-  network permission" the way a native app can. The native scaffolds under `native/`
-  are the honest answer to that, and they are **not built or tested here**.
+- **In the browser, this is a web page.** A hostile extension, a modified script or a
+  compromised browser can read the passphrase and the open vault. Use the desktop build
+  (`native/desktop/`) when that matters: it removes the browser chain and blocks the
+  network, but it is unsigned and its shell is not independently reviewed either.
 - **Key shares bypass the passphrase by design.** Any M holders can open the archive.
   Keep shares in separate hands and write down the ceremony.
 - **The signature proves file integrity, not identity.** The public key travels inside

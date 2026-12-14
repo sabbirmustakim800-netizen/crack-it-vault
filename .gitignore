@@ -1,4 +1,7 @@
 node_modules/
+native/desktop/www/
+native/desktop/build/icon.png
+native/desktop/dist/
 .DS_Store
 *.log
 shots/
