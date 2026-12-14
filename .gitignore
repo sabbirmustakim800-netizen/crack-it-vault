@@ -2,6 +2,13 @@ node_modules/
 native/desktop/www/
 native/desktop/build/icon.png
 native/desktop/dist/
+native/android/app/src/main/assets/www/
+native/android/app/src/main/res/mipmap/
+native/android/app/build/
+native/android/.gradle/
+native/android/build/
+native/android/local.properties
+native/android/dist/
 .DS_Store
 *.log
 shots/

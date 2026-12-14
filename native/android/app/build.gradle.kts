@@ -11,8 +11,8 @@ android {
         applicationId = "bd.crackit.vault"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "2.0"
+        versionCode = 2
+        versionName = "2.1"
     }
 
     buildTypes {
@@ -32,5 +32,7 @@ android {
 
 dependencies {
     implementation("androidx.activity:activity-ktx:1.9.0")
+    // WebViewAssetLoader: serve bundled files from a secure origin (no network needed).
+    implementation("androidx.webkit:webkit:1.11.0")
     // No network library, no analytics, no crash reporting. Do not add them.
 }

@@ -1818,11 +1818,12 @@ function bindEvents() {
 
 let installPrompt = null;
 
-/* The desktop build ships its own files: no install prompt, no service worker. */
-const isDesktopShell = Boolean(window.crackitDesktop);
+/* A desktop or Android shell ships its own files: no install prompt, no service worker. */
+const isAppShell =
+  Boolean(window.crackitDesktop) || navigator.userAgent.includes("; wv)");
 
 function registerAppShell() {
-  if (isDesktopShell) return;
+  if (isAppShell) return;
   if (!("serviceWorker" in navigator)) return;
   navigator.serviceWorker
     .register("sw.js", { scope: "./" })
@@ -1834,7 +1835,7 @@ function registerAppShell() {
 function setupInstall() {
   const btn = $("btn-install");
   if (!btn) return;
-  if (isDesktopShell) {
+  if (isAppShell) {
     btn.hidden = true;
     return;
   }

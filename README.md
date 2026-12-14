@@ -89,8 +89,14 @@ No store, no browser install, no admin rights, no server.
 | OS | File | How |
 | --- | --- |
 | Windows 10/11 x64 | `crack-it-vault-<version>-win-x64.zip` | Unzip the folder anywhere, then double-click `CRACK IT.exe` |
+| Android 8+ | `crack-it-vault-<version>-android.apk` | Copy it to the phone, open it, allow install from this source |
 | Linux x64 | `crack-it-vault-<version>-linux-x86_64.AppImage` | `chmod +x` the file, then double-click it |
 | macOS | build it yourself (see below) | no signed build is shipped |
+
+All builds are on the [releases page](https://github.com/sabbirmustakim800-netizen/crack-it-vault/releases).
+The Windows zip and the Linux AppImage are the Electron app (`native/desktop/`); the APK is
+the Android shell (`native/android/`), which asks the OS for **no `INTERNET` permission**
+at all.
 
 The zip is the "like a zip" install: unzip and run, nothing to set up. The app keeps its
 vault in its own user folder (`%APPDATA%\CRACK IT`, `~/.config/CRACK IT`), so a vault made
@@ -108,6 +114,10 @@ npm install
 npm run dist:win     # zip + installer .exe — run on Windows; the installer needs Wine on Linux
 npm run dist:linux   # AppImage
 npm run dist:mac     # zip + dmg — run on macOS
+
+cd ../android
+node ../../tools/pack-android.mjs   # needs a JDK 17+ and the Android SDK (34)
+./gradlew assembleRelease           # then zipalign + apksigner with your own keystore
 ```
 
 The shell is small. It opens one window, serves the bundled files over a private `app://`
@@ -203,9 +213,10 @@ tests/                         23 node:test cases
 docs/CRYPTO-SPEC.md            exact formats and parameters
 docs/THREAT-MODEL.md           adversaries, limits, audit checklist
 native/desktop/                Electron desktop app: Windows zip + installer, Linux AppImage, macOS dmg
-native/android/                Kotlin WebView scaffold (not built here)
+native/android/                Android app: assets-only WebView, no INTERNET permission, APK build
 native/desktop-tauri/          Rust + Tauri scaffold (not built here)
 tools/pack-desktop.mjs         copies the web app into native/desktop/www
+tools/pack-android.mjs         copies the web app into the Android assets
 fonts/                         local OFL fonts
 ```
 
