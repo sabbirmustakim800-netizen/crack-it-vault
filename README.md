@@ -113,7 +113,11 @@ npm start         # static server on http://localhost:3004
 Plain static site, no build step.
 
 - **Render:** New → Static Site → connect the repo → Build Command: *(empty)* →
-  Publish Directory: `.`
+  Publish Directory: `.` → Headers: add the same CSP as below for `/*`, and a
+  separate `Content-Security-Policy` rule for `/sw.js` with the value
+  `default-src 'self'`. Put the `/sw.js` rule **first**: Render applies only the
+  first rule that matches a path. `script-src` must include `'wasm-unsafe-eval'`,
+  or the Argon2id self-test fails and the Sentinel quarantines the app.
 - **GitHub Pages:** Settings → Pages → deploy from branch, folder `/ (root)`.
 - **Nginx:** serve the folder over HTTPS with a CSP header:
 
